@@ -31,29 +31,31 @@ precip = st.sidebar.slider("Precipitation (mm)", 0.0, 100.0, 0.0)
 wind = st.sidebar.slider("Wind Speed (km/h)", 0.0, 50.0, 5.0)
 
 # --- SMART DEFAULT CALCULATION ---
-# 1. Determine what the previous hour is
+# 1. Determine the previous hour temporally
 prev_hour = hour - 1 if hour > 0 else 23
 
-# 2. Look up the historical data for the selected location and previous hour
+# 2. Extract historical data for the selected spatial zone and previous temporal hour
 historical_data = df[(df['location_code'] == location) & (df['timestamp_hour'] == prev_hour)]
 
-# 3. Calculate the average volume. If data is missing, default to 20.
+# 3. Compute the mean volume. Initialize a default fallback if data is missing.
 if not historical_data.empty:
     suggested_lag = int(historical_data['total_volume'].mean())
 else:
     suggested_lag = 20
 
-# 4. Display the smart slider
+# 4. Render intuitive UI context for the user
+st.sidebar.info(f"💡 **Historical Context:** {location} typically sees **{suggested_lag}** vehicles at {prev_hour}:00. The slider below defaults to this empirical average.")
+
+# 5. Render the adjustable temporal lag slider
 prev_hour_volume = st.sidebar.slider(
-    "Traffic Volume (Previous Hour)", 
+    "Adjust Previous Hour Volume:", 
     min_value=0, 
     max_value=200, 
-    value=suggested_lag,
-    help="Auto-calculated historical average for the previous hour. Adjust to simulate extreme conditions."
+    value=suggested_lag
 ) 
 
 # --- REPLICATE FEATURE ENGINEERING ---
-# This matches exactly what we did in the training script
+# Execute the identical spatiotemporal transformations used during XGBoost training
 hour_sin = np.sin(2 * np.pi * hour / 24)
 hour_cos = np.cos(2 * np.pi * hour / 24)
 is_rush_hour = 1 if hour in [7, 8, 9, 17, 18, 19] else 0
@@ -61,7 +63,7 @@ is_raining = 1 if precip > 0.5 else 0
 pop = CENSUS_POPULATION_MAP.get(location, 0)
 pop_rush_factor = pop * is_rush_hour
 
-# Create Input DataFrame
+# Compile the 9-feature input vector
 input_df = pd.DataFrame([[
     hour_sin, hour_cos, is_rush_hour, is_raining, 
     pop, pop_rush_factor, temp, wind, prev_hour_volume 
@@ -70,11 +72,11 @@ input_df = pd.DataFrame([[
     'population', 'population_rush_factor', 'temperature_celsius', 'wind_speed_kmh', 'traffic_lag_1h'
 ])
 
-# --- PREDICTION ---
+# --- PREDICTION PIPELINE ---
 prediction = model.predict(input_df)[0]
 st.metric(label="🔮 Predicted Traffic Volume", value=f"{max(0, prediction):.2f} vehicles")
 
-# --- VISUALIZATION ---
+# --- VISUALIZATION DASHBOARD ---
 st.subheader("Live Daily Rhythm Analysis")
 loc_df = df[df['location_code'] == location].groupby('timestamp_hour')['total_volume'].mean().reset_index()
 fig = px.line(loc_df, x='timestamp_hour', y='total_volume')
