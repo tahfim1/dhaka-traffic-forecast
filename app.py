@@ -29,8 +29,28 @@ hour = st.sidebar.slider("Hour of Day", 0, 23, 12)
 temp = st.sidebar.slider("Temperature (°C)", 15.0, 45.0, 30.0)
 precip = st.sidebar.slider("Precipitation (mm)", 0.0, 100.0, 0.0)
 wind = st.sidebar.slider("Wind Speed (km/h)", 0.0, 50.0, 5.0)
-# ADDED: The crucial lag feature that gave you the 0.773 score
-prev_hour_volume = st.sidebar.slider("Traffic Volume (Previous Hour)", 0, 100, 20) 
+
+# --- SMART DEFAULT CALCULATION ---
+# 1. Determine what the previous hour is
+prev_hour = hour - 1 if hour > 0 else 23
+
+# 2. Look up the historical data for the selected location and previous hour
+historical_data = df[(df['location_code'] == location) & (df['timestamp_hour'] == prev_hour)]
+
+# 3. Calculate the average volume. If data is missing, default to 20.
+if not historical_data.empty:
+    suggested_lag = int(historical_data['total_volume'].mean())
+else:
+    suggested_lag = 20
+
+# 4. Display the smart slider
+prev_hour_volume = st.sidebar.slider(
+    "Traffic Volume (Previous Hour)", 
+    min_value=0, 
+    max_value=200, 
+    value=suggested_lag,
+    help="Auto-calculated historical average for the previous hour. Adjust to simulate extreme conditions."
+) 
 
 # --- REPLICATE FEATURE ENGINEERING ---
 # This matches exactly what we did in the training script
@@ -41,7 +61,7 @@ is_raining = 1 if precip > 0.5 else 0
 pop = CENSUS_POPULATION_MAP.get(location, 0)
 pop_rush_factor = pop * is_rush_hour
 
-# Create Input DataFrame (ADDED the lag variable)
+# Create Input DataFrame
 input_df = pd.DataFrame([[
     hour_sin, hour_cos, is_rush_hour, is_raining, 
     pop, pop_rush_factor, temp, wind, prev_hour_volume 
